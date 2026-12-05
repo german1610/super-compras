@@ -77,6 +77,10 @@
   .stat>div{flex:1;background:#f8fafc;border-radius:10px;padding:8px;text-align:center}
   .stat b{display:block;font-size:17px}
   .stat small{color:var(--muted);font-size:11px}
+  .mtab{width:100%;border-collapse:collapse;font-size:13px}
+  .mtab th{font-size:11px;color:var(--muted);text-align:right;padding:6px 4px;border-bottom:2px solid var(--line);font-weight:700}
+  .mtab th:first-child{text-align:left}
+  .mtab td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.3}
 </style>
 </head>
 <body>
@@ -500,19 +504,49 @@ function renderProducts(){
 }
 function showProduct(k){
   const p = db.products[k]; const h = p.history;
-  const first = h[0].p, last = h.at(-1).p, tot = (last-first)/first*100;
-  const rows = h.slice().reverse().map((x,i,arr)=>{
-    const prev = arr[i+1]; const ch = prev ? (x.p-prev.p)/prev.p*100 : null;
-    const col = ch==null||Math.abs(ch)<0.05 ? 'var(--muted)' : ch>0 ? 'var(--up)' : 'var(--down)';
-    return `<div><span>${fdate(x.d)}${x.s?' · '+esc(x.s):''}</span><span><b>${fmt(x.p)}</b> <small style="color:${col}">${ch==null?'':pctTxt(ch)}</small></span></div>`;
+  const first = h[0].p, last = h.at(-1).p, totP = (last-first)/first*100, totM = last-first;
+  const col = v => Math.abs(v)<0.005 ? 'var(--muted)' : v>0 ? 'var(--up)' : 'var(--down)';
+  const money = v => (v>0?'+':v<0?'−':'') + fmt(Math.abs(v));
+  const MES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+
+  // Agrupar por mes: se toma la última compra de cada mes
+  const months = [];
+  h.forEach(x=>{
+    const d = new Date(x.d), key = d.getFullYear()+'-'+d.getMonth();
+    let m = months.find(z=>z.key===key);
+    if(!m){ m = { key, label: MES[d.getMonth()]+' '+String(d.getFullYear()).slice(2), stores:[], n:0 }; months.push(m); }
+    m.p = x.p; m.n++;
+    if(x.s && !m.stores.includes(x.s)) m.stores.push(x.s);
+  });
+  const mRows = months.map((m,i)=>{
+    const prev = months[i-1];
+    const dm = prev ? m.p-prev.p : null, dp = prev ? dm/prev.p*100 : null;
+    const am = m.p-first, ap = am/first*100;
+    return `<tr>
+      <td><b>${m.label}</b><br><small class="muted">${m.stores.length?esc(m.stores.join(', ')):'—'}${m.n>1?' · '+m.n+' compras':''}</small></td>
+      <td style="text-align:right"><b>${fmt(m.p)}</b></td>
+      <td style="text-align:right;color:${prev?col(dm):'var(--muted)'}">${prev?money(dm)+'<br><small>'+pctTxt(dp)+'</small>':'<small>inicio</small>'}</td>
+      <td style="text-align:right;color:${i?col(am):'var(--muted)'}">${i?money(am)+'<br><small>'+pctTxt(ap)+'</small>':'—'}</td>
+    </tr>`;
   }).join('');
+
+  const rows = h.slice().reverse().map((x,i,arr)=>{
+    const prev = arr[i+1]; const dm = prev ? x.p-prev.p : null; const ch = prev ? dm/prev.p*100 : null;
+    return `<div><span>${fdate(x.d)}${x.s?' · '+esc(x.s):''}</span><span><b>${fmt(x.p)}</b> <small style="color:${ch==null?'var(--muted)':col(dm)}">${ch==null?'':money(dm)+' ('+pctTxt(ch)+')'}</small></span></div>`;
+  }).join('');
+
   document.getElementById('prodDetail').innerHTML = `
     <h2>${esc(p.name)}</h2><div class="code">Código: ${esc(p.code||k)}</div>
     ${h.length>1?`<div class="stat" style="margin:12px 0">
-      <div><b>${fmt(first)}</b><small>primer precio</small></div>
-      <div><b>${fmt(last)}</b><small>último</small></div>
-      <div><b style="color:${tot>0?'var(--up)':'var(--down)'}">${pctTxt(tot)}</b><small>desde el inicio</small></div></div>`:''}
-    <h3>Historial de precios</h3><div class="hist">${rows}</div>
+      <div><b>${fmt(first)}</b><small>primer precio<br>${fdate(h[0].d)}</small></div>
+      <div><b>${fmt(last)}</b><small>último precio<br>${fdate(h.at(-1).d)}</small></div>
+      <div><b style="color:${col(totM)}">${pctTxt(totP)}</b><small>acumulado<br>${money(totM)}</small></div></div>`:''}
+    <h3>Mes a mes</h3>
+    <div style="overflow-x:auto"><table class="mtab">
+      <thead><tr><th>Mes / súper</th><th>Precio</th><th>vs. mes ant.</th><th>Acumulado</th></tr></thead>
+      <tbody>${mRows}</tbody></table></div>
+    <p class="muted" style="font-size:11px;margin:4px 0 12px">Si compraste varias veces en el mismo mes se toma el último precio de ese mes.</p>
+    <h3>Todas las compras</h3><div class="hist">${rows}</div>
     <label class="f">Cambiar nombre</label>
     <input id="pdName" value="${esc(p.name)}">
     <div class="row" style="margin-top:12px">

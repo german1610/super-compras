@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="theme-color" content="#0f766e">
 <title>Super Compras</title>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/barcode-detector@3.2.5/dist/iife/polyfill.js"></script>
 <style>
   :root{
     --bg:#f1f5f4; --card:#fff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0;
@@ -66,7 +66,12 @@
   .cmp{margin-top:12px;padding:10px;border-radius:10px;background:#f8fafc;font-size:14px}
   .cmp.up{background:#fef2f2;color:var(--up)}
   .cmp.down{background:#f0fdf4;color:var(--down)}
-  #reader{width:100%;border-radius:12px;overflow:hidden;background:#000;min-height:220px}
+  .cam{position:relative;width:100%;aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:#000}
+  .cam video{width:100%;height:100%;object-fit:cover;display:block}
+  .guide{position:absolute;left:8%;right:8%;top:30%;bottom:30%;border:3px solid rgba(255,255,255,.9);border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+  .laser{position:absolute;left:4%;right:4%;top:50%;height:2px;background:#ef4444;box-shadow:0 0 8px #ef4444;animation:las 1.4s ease-in-out infinite}
+  @keyframes las{0%,100%{opacity:.3}50%{opacity:1}}
+  .camstatus{position:absolute;left:0;right:0;bottom:8px;text-align:center;color:#fff;font-size:12px;text-shadow:0 1px 3px #000}
   .scanhint{text-align:center;color:var(--muted);font-size:13px;margin:8px 0}
   .hist{font-size:13px}
   .hist div{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line)}
@@ -161,9 +166,19 @@
       <h2 style="flex:3">Escaneá el código</h2>
       <button class="btn ghost" style="flex:0" onclick="closeScanner()">✕</button>
     </div>
-    <div id="reader"></div>
-    <div class="scanhint">Apuntá al código de barras del producto o de la etiqueta de la góndola</div>
-    <button class="btn ghost big" onclick="closeScanner();manualCode()">⌨️ Escribir el código a mano</button>
+    <div class="cam">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="guide"><div class="laser"></div></div>
+      <div class="camstatus" id="camStatus">Abriendo cámara…</div>
+    </div>
+    <div class="row" id="camTools" style="margin-top:8px;display:none">
+      <button class="btn ghost" id="btnTorch" style="display:none" onclick="toggleTorch()">🔦 Linterna</button>
+      <div id="zoomBox" style="display:none;flex:2"><input type="range" id="zoom" oninput="setZoom(this.value)"><div class="muted" style="text-align:center;font-size:11px">Zoom</div></div>
+    </div>
+    <div class="scanhint">Poné el código <b>acostado</b> dentro del recuadro, a unos <b>15–20 cm</b>, con buena luz. Si el envase es curvo, alejalo un poco.</div>
+    <button class="btn sec big" onclick="document.getElementById('photoIn').click()">📸 Sacar foto del código</button>
+    <button class="btn ghost big" style="margin-top:8px" onclick="closeScanner();manualCode()">⌨️ Escribir el código a mano</button>
+    <input type="file" id="photoIn" accept="image/*" capture="environment" style="display:none" onchange="scanPhoto(event)">
   </div>
 </div>
 
@@ -277,40 +292,109 @@ function badge(c){
   return c.pct>0 ? `<span class="badge b-up">▲ ${pctTxt(c.pct)}</span>` : `<span class="badge b-down">▼ ${pctTxt(c.pct)}</span>`;
 }
 
-/* ========= Escáner ========= */
-let scanner = null, scanning = false;
+/* ========= Escáner =========
+   Usa BarcodeDetector (nativo en Android, motor ZXing en iPhone) */
+const FORMATS = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf'];
+let detector=null, stream=null, track=null, scanLoop=null, busy=false, torchOn=false, frameN=0;
+const work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently:true });
+function getDetector(){
+  if(!detector){
+    if(!('BarcodeDetector' in window)) throw new Error('sin lector');
+    detector = new BarcodeDetector({ formats: FORMATS });
+  }
+  return detector;
+}
+function setStatus(t){ document.getElementById('camStatus').textContent = t; }
 async function openScanner(){
-  openOv('ovScan');
-  if(typeof Html5Qrcode === 'undefined'){ toast('No cargó el lector. ¿Tenés internet?'); return; }
+  openOv('ovScan'); setStatus('Abriendo cámara…');
+  try{ getDetector(); }catch(e){ setStatus('No cargó el lector. ¿Tenés internet?'); return; }
   try{
-    if(!scanner){
-      const F = Html5QrcodeSupportedFormats;
-      scanner = new Html5Qrcode('reader', {
-        formatsToSupport:[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128,F.CODE_39,F.ITF,F.QR_CODE],
-        experimentalFeatures:{ useBarCodeDetectorIfSupported:true }, verbose:false
-      });
-    }
-    await scanner.start({ facingMode:'environment' },
-      { fps:12, qrbox:(w,h)=>({width:Math.min(w*0.85,320), height:Math.min(h*0.45,150)}), aspectRatio:1.4 },
-      onScan, ()=>{});
-    scanning = true;
+    stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{
+      facingMode:{ ideal:'environment' }, width:{ ideal:1920 }, height:{ ideal:1080 } } });
+    const v = document.getElementById('video');
+    v.srcObject = stream; await v.play();
+    track = stream.getVideoTracks()[0];
+    setupCamTools();
+    setStatus('Buscando código…');
+    busy=false; frameN=0;
+    scanLoop = setInterval(scanFrame, 160);
   }catch(e){
-    toast('No se pudo abrir la cámara');
     console.error(e);
+    setStatus('No se pudo abrir la cámara. Probá con "Sacar foto".');
   }
 }
+function setupCamTools(){
+  let caps = {}; try{ caps = track.getCapabilities ? track.getCapabilities() : {}; }catch(e){}
+  try{ if(caps.focusMode && caps.focusMode.includes('continuous')) track.applyConstraints({ advanced:[{ focusMode:'continuous' }] }); }catch(e){}
+  const tools = document.getElementById('camTools'); let any=false;
+  document.getElementById('btnTorch').style.display = caps.torch ? (any=true,'block') : 'none';
+  const zb = document.getElementById('zoomBox');
+  if(caps.zoom && caps.zoom.max > caps.zoom.min){
+    any=true; zb.style.display='block';
+    const z = document.getElementById('zoom'); z.min=caps.zoom.min; z.max=Math.min(caps.zoom.max,5); z.step=caps.zoom.step||0.1;
+    z.value = Math.min(Math.max(1.5, caps.zoom.min), z.max); setZoom(z.value);
+  } else zb.style.display='none';
+  tools.style.display = any ? 'flex' : 'none';
+}
+function setZoom(v){ try{ track.applyConstraints({ advanced:[{ zoom: parseFloat(v) }] }); }catch(e){} }
+function toggleTorch(){ torchOn=!torchOn; try{ track.applyConstraints({ advanced:[{ torch: torchOn }] }); }catch(e){} }
+
+async function scanFrame(){
+  const v = document.getElementById('video');
+  if(busy || !v.videoWidth) return;
+  busy = true; frameN++;
+  try{
+    const vw=v.videoWidth, vh=v.videoHeight;
+    // Alterna: franja central (más rápido y preciso) / cuadro completo
+    let sx=0, sy=0, sw=vw, sh=vh;
+    if(frameN % 3 !== 0){ sw=vw*0.9; sh=vh*0.5; sx=(vw-sw)/2; sy=(vh-sh)/2; }
+    const scale = Math.min(1, 1280/sw);
+    work.width = Math.round(sw*scale); work.height = Math.round(sh*scale);
+    wctx.drawImage(v, sx, sy, sw, sh, 0, 0, work.width, work.height);
+    const res = await getDetector().detect(work);
+    if(res && res.length) return onScan(res[0].rawValue);
+  }catch(e){ console.warn(e); }
+  busy = false;
+}
 async function stopScanner(){
-  if(scanner && scanning){ try{ await scanner.stop(); }catch(e){} scanning=false; }
+  clearInterval(scanLoop); scanLoop=null;
+  if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; track=null; }
+  torchOn=false; busy=false;
+  const v=document.getElementById('video'); if(v) v.srcObject=null;
 }
 async function closeScanner(){ await stopScanner(); closeOv('ovScan'); }
 let lastScan = {c:'',t:0};
 async function onScan(text){
   const now = Date.now();
-  if(text===lastScan.c && now-lastScan.t<2500) return;
+  if(text===lastScan.c && now-lastScan.t<2500){ busy=false; return; }
   lastScan = {c:text,t:now};
   beep();
   await closeScanner();
   openItem(text);
+}
+
+/* Foto: la cámara del iPhone enfoca mejor y la imagen tiene más resolución */
+async function scanPhoto(e){
+  const f = e.target.files[0]; e.target.value=''; if(!f) return;
+  setStatus('Leyendo la foto…');
+  try{
+    const img = await new Promise((ok,err)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=err; i.src=URL.createObjectURL(f); });
+    const det = getDetector();
+    const tries = [0, 90];
+    for(const rot of tries){
+      for(const maxW of [2000, 1200]){
+        const c = document.createElement('canvas'), x = c.getContext('2d');
+        const w = img.naturalWidth, h = img.naturalHeight, sc = Math.min(1, maxW/Math.max(w,h));
+        if(rot){ c.width=h*sc; c.height=w*sc; x.translate(c.width/2,c.height/2); x.rotate(Math.PI/2); x.drawImage(img,-w*sc/2,-h*sc/2,w*sc,h*sc); }
+        else { c.width=w*sc; c.height=h*sc; x.drawImage(img,0,0,c.width,c.height); }
+        const r = await det.detect(c);
+        if(r && r.length){ URL.revokeObjectURL(img.src); return onScan(r[0].rawValue); }
+      }
+    }
+    URL.revokeObjectURL(img.src);
+    toast('No encontré el código en la foto. Probá más cerca y derecho.');
+    setStatus('Buscando código…');
+  }catch(err){ console.error(err); toast('No se pudo leer la foto'); }
 }
 function manualCode(){
   const c = prompt('Código de barras:');

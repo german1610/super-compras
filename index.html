@@ -75,6 +75,10 @@
   .scanhint{text-align:center;color:var(--muted);font-size:13px;margin:8px 0}
   .hist{font-size:13px}
   .hist div{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line)}
+  .chk{display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:700;font-size:14px}
+  .chk input{width:22px;height:22px;accent-color:var(--brand)}
+  .promobox{background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px;margin-top:8px}
+  .b-promo{background:#ffedd5;color:#c2410c}
   .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:60;opacity:0;transition:opacity .25s;pointer-events:none}
   .toast.on{opacity:1}
   .pill{display:inline-block;background:#f1f5f9;border-radius:20px;padding:4px 10px;font-size:12px;margin:2px 4px 2px 0}
@@ -199,6 +203,20 @@
         <label class="f">Cantidad</label>
         <input id="iQty" inputmode="decimal" value="1" oninput="updateCmp()">
       </div>
+    </div>
+    <label class="chk"><input type="checkbox" id="iPromoOn" onchange="promoUI()"> 🏷️ Este producto tiene promo</label>
+    <div id="promoBox" class="promobox" style="display:none">
+      <select id="iPromoT" onchange="promoUI(true)">
+        <option value="min">Llevando X o más, cada uno sale $…</option>
+        <option value="xy">Llevá X, pagá Y (2x1, 3x2, 4x3…)</option>
+        <option value="nth">2da unidad con % de descuento</option>
+        <option value="pct">% de descuento directo</option>
+      </select>
+      <div class="row">
+        <div><label class="f" id="lPA"></label><input id="iPA" inputmode="decimal" oninput="updateCmp()"></div>
+        <div id="wPB"><label class="f" id="lPB"></label><input id="iPB" inputmode="decimal" oninput="updateCmp()"></div>
+      </div>
+      <div class="muted" style="font-size:11px;margin-top:6px">En "Precio unitario" poné siempre el precio <b>normal</b> del cartel. Así la comparación con otros meses no se confunde con la oferta.</div>
     </div>
     <div id="iCmp" class="cmp"></div>
     <div class="row" style="margin-top:14px">
@@ -401,6 +419,53 @@ function manualCode(){
   if(c && c.trim()) openItem(c.trim());
 }
 
+/* ========= Promos =========
+   min: llevando a o más, c/u sale b | xy: llevá a pagá b | nth: 2da al a% | pct: a% off */
+function lineTotal(it){
+  const p=it.price, q=it.qty, pr=it.promo; if(!pr) return p*q;
+  const n=Math.floor(q);
+  if(pr.t==='min') return q>=pr.a ? pr.b*q : p*q;
+  if(pr.t==='xy') return pr.a>pr.b ? (q - Math.floor(n/pr.a)*(pr.a-pr.b))*p : p*q;
+  if(pr.t==='nth') return p*q - Math.floor(n/2)*p*Math.min(pr.a,100)/100;
+  if(pr.t==='pct') return p*q*(1-Math.min(pr.a,100)/100);
+  return p*q;
+}
+function promoTxt(pr){
+  if(!pr) return '';
+  if(pr.t==='min') return `Llevando ${pr.a}+ c/u ${fmt(pr.b)}`;
+  if(pr.t==='xy') return `${pr.a}x${pr.b}`;
+  if(pr.t==='nth') return `2da al ${pr.a}%`;
+  if(pr.t==='pct') return `${pr.a}% off`;
+  return '';
+}
+function promoMissing(it){ // unidades que faltan para que aplique
+  const pr=it.promo; if(!pr) return 0;
+  const need = pr.t==='min'||pr.t==='xy' ? pr.a : pr.t==='nth' ? 2 : 0;
+  return Math.max(0, need - Math.floor(it.qty));
+}
+const PROMO_LBL = { min:['Desde (unidades)','Precio c/u con promo ($)'], xy:['Llevás','Pagás'], nth:['% descuento en la 2da',null], pct:['% de descuento',null] };
+const PROMO_DEF = { min:[2,''], xy:[2,1], nth:[50,''], pct:[20,''] };
+function promoUI(resetVals){
+  const on = document.getElementById('iPromoOn').checked;
+  document.getElementById('promoBox').style.display = on ? 'block' : 'none';
+  const t = document.getElementById('iPromoT').value, L = PROMO_LBL[t];
+  document.getElementById('lPA').textContent = L[0];
+  document.getElementById('wPB').style.display = L[1] ? 'block' : 'none';
+  if(L[1]) document.getElementById('lPB').textContent = L[1];
+  if(resetVals || (on && !document.getElementById('iPA').value)){
+    document.getElementById('iPA').value = PROMO_DEF[t][0]; document.getElementById('iPB').value = PROMO_DEF[t][1];
+  }
+  updateCmp();
+}
+function readPromo(){
+  if(!document.getElementById('iPromoOn').checked) return null;
+  const t=document.getElementById('iPromoT').value, a=parseNum(document.getElementById('iPA').value), b=parseNum(document.getElementById('iPB').value);
+  if(!a) return null;
+  if(t==='min' && !b) return null;
+  if(t==='xy' && !(b>0 && b<a)) return null;
+  return { t, a, b: PROMO_LBL[t][1] ? b : 0 };
+}
+
 /* ========= Modal producto ========= */
 let cur = null; // {code,key,weighed,editIndex}
 function openItem(code, editIndex){
@@ -423,6 +488,12 @@ function openItem(code, editIndex){
   } else w.style.display='none';
   document.getElementById('iPrice').value = price!=='' ? String(price).replace('.',',') : '';
   document.getElementById('iQty').value = inCart && editIndex==null ? (inCart.qty+1) : (inCart ? inCart.qty : 1);
+  const pr = inCart && inCart.promo;
+  document.getElementById('iPromoOn').checked = !!pr;
+  document.getElementById('iPromoT').value = pr ? pr.t : 'min';
+  document.getElementById('iPA').value = pr ? String(pr.a).replace('.',',') : '';
+  document.getElementById('iPB').value = pr && pr.b ? String(pr.b).replace('.',',') : '';
+  promoUI();
   document.getElementById('btnDel').style.display = inCart ? 'block' : 'none';
   document.getElementById('btnAdd').textContent = inCart ? 'Guardar cambios' : 'Agregar al carrito';
   updateCmp();
@@ -435,7 +506,13 @@ function updateCmp(){
   const qty = parseNum(document.getElementById('iQty').value) || 1;
   const c = compare(cur.key, price);
   const box = document.getElementById('iCmp');
-  let html = `Subtotal: <b>${fmt(price*qty)}</b>`;
+  const promo = readPromo(), lt = lineTotal({price,qty,promo});
+  let html = `Subtotal: <b>${fmt(lt)}</b>`;
+  if(promo){
+    const miss = promoMissing({qty,promo});
+    if(lt < price*qty - 0.005) html += ` <span class="badge b-promo">ahorrás ${fmt(price*qty-lt)}</span><br><small>Sin promo serían ${fmt(price*qty)}</small>`;
+    else if(miss) html += `<br><small style="color:#c2410c">🏷️ Te ${miss===1?'falta 1 unidad':'faltan '+miss+' unidades'} para que aplique la promo</small>`;
+  }
   box.className='cmp';
   if(c){
     const where = c.store ? ' en ' + esc(c.store) : '';
@@ -452,7 +529,8 @@ function saveItem(again){
   const price = parseNum(document.getElementById('iPrice').value);
   const qty = parseNum(document.getElementById('iQty').value) || 1;
   if(!price){ toast('Poné el precio'); document.getElementById('iPrice').focus(); return; }
-  const item = { code:cur.code, key:cur.key, name, price, qty, weighed:cur.weighed };
+  if(document.getElementById('iPromoOn').checked && !readPromo()){ toast('Revisá los datos de la promo'); return; }
+  const item = { code:cur.code, key:cur.key, name, price, qty, weighed:cur.weighed, promo: readPromo() };
   if(cur.editIndex!=null) db.cart.items[cur.editIndex] = item;
   else db.cart.items.unshift(item);
   // Recordar el nombre aunque todavía no se termine la compra
@@ -465,7 +543,8 @@ function saveItem(again){
 function closeItem(){ closeOv('ovItem'); cur=null; }
 
 /* ========= Carrito ========= */
-function cartTotal(){ return db.cart.items.reduce((s,i)=>s+i.price*i.qty,0); }
+function cartTotal(){ return db.cart.items.reduce((s,i)=>s+lineTotal(i),0); }
+function cartSaved(){ return db.cart.items.reduce((s,i)=>s+(i.price*i.qty-lineTotal(i)),0); }
 function changeQty(i,d){
   const it = db.cart.items[i]; it.qty = Math.round((it.qty + d)*1000)/1000;
   if(it.qty<=0){ if(!confirm('¿Sacar "'+it.name+'" del carrito?')){ it.qty=1; } else db.cart.items.splice(i,1); }
@@ -491,10 +570,11 @@ function finishPurchase(){
     p.name = it.name;
     // Si el mismo producto aparece dos veces en la compra, guarda un solo precio
     const last = p.history[p.history.length-1];
-    if(last && last.d===date) last.p = it.price;
-    else p.history.push({ d:date, p:it.price, s:store });
+    const pt = promoTxt(it.promo);
+    if(last && last.d===date){ last.p = it.price; if(pt) last.pr = pt; }
+    else p.history.push(pt ? { d:date, p:it.price, s:store, pr:pt } : { d:date, p:it.price, s:store });
   });
-  db.purchases.unshift({ id:Date.now(), date, store, total, items: db.cart.items.map(i=>({key:i.key,name:i.name,price:i.price,qty:i.qty})) });
+  db.purchases.unshift({ id:Date.now(), date, store, total, saved: cartSaved(), items: db.cart.items.map(i=>({key:i.key,name:i.name,price:i.price,qty:i.qty,promo:i.promo||null,total:lineTotal(i)})) });
   db.cart.items = [];
   save(); render(); toast('🧾 Compra guardada');
 }
@@ -543,20 +623,22 @@ function render(){
           <div class="nm">${esc(it.name)}</div>
           <div class="meta">${fmt(it.price)} ${it.qty!==1?'× '+it.qty:''}${c?` · antes ${fmt(c.prev)}`:''}</div>
           ${it.weighed?'<span class="badge b-eq">⚖️ pesable</span>':badge(c)}
+          ${it.promo?`<span class="badge b-promo">🏷️ ${esc(promoTxt(it.promo))}${promoMissing(it)?' · faltan '+promoMissing(it):''}</span>`:''}
           <div class="qty" onclick="event.stopPropagation()">
             <button onclick="changeQty(${i},-1)">−</button><b>${it.qty}</b><button onclick="changeQty(${i},1)">+</button>
             <button onclick="removeItem(${i})" style="margin-left:auto;width:auto;padding:0 10px;color:var(--up);border-color:#fecaca;font-size:14px">🗑️ Quitar</button>
           </div>
         </div>
-        <div class="amt">${fmt(it.price*it.qty)}</div>
+        <div class="amt">${fmt(lineTotal(it))}${lineTotal(it)<it.price*it.qty-0.005?`<br><small style="color:var(--muted);text-decoration:line-through;font-weight:400">${fmt(it.price*it.qty)}</small>`:''}</div>
       </div>`;
     }).join('');
     document.getElementById('cartActions').style.display='flex';
-    document.getElementById('cartSummary').innerHTML = (up||down) ? `<div class="card"><div class="stat">
+    const sv = cartSaved();
+    document.getElementById('cartSummary').innerHTML = (sv>0.005 ? `<div class="card" style="background:#fff7ed;font-weight:700;color:#c2410c">🏷️ Ahorro por promos: ${fmt(sv)}</div>` : '') + ((up||down) ? `<div class="card"><div class="stat">
       <div><b style="color:var(--up)">${up}</b><small>subieron</small></div>
       <div><b style="color:var(--down)">${down}</b><small>bajaron</small></div>
       <div><b style="color:${extra>0?'var(--up)':'var(--down)'}">${extra>0?'+':''}${fmt(extra)}</b><small>vs. precios anteriores</small></div>
-    </div></div>` : '';
+    </div></div>` : '');
   }
   renderProducts(); renderHistory();
 }
@@ -616,7 +698,7 @@ function showProduct(k){
 
   const rows = h.slice().reverse().map((x,i,arr)=>{
     const prev = arr[i+1]; const dm = prev ? x.p-prev.p : null; const ch = prev ? dm/prev.p*100 : null;
-    return `<div><span>${fdate(x.d)}${x.s?' · '+esc(x.s):''}</span><span><b>${fmt(x.p)}</b> <small style="color:${ch==null?'var(--muted)':col(dm)}">${ch==null?'':money(dm)+' ('+pctTxt(ch)+')'}</small></span></div>`;
+    return `<div><span>${fdate(x.d)}${x.s?' · '+esc(x.s):''}${x.pr?' <small style="color:#c2410c">🏷️ '+esc(x.pr)+'</small>':''}</span><span><b>${fmt(x.p)}</b> <small style="color:${ch==null?'var(--muted)':col(dm)}">${ch==null?'':money(dm)+' ('+pctTxt(ch)+')'}</small></span></div>`;
   }).join('');
 
   document.getElementById('prodDetail').innerHTML = `
@@ -661,7 +743,8 @@ function renderHistory(){
         <div class="amt">${fmt(p.total)}</div>
       </div>
       <div style="display:none;margin-top:8px" class="hist">
-        ${p.items.map(i=>`<div><span>${esc(i.name)}${i.qty!==1?' ×'+i.qty:''}</span><b>${fmt(i.price*i.qty)}</b></div>`).join('')}
+        ${p.items.map(i=>`<div><span>${esc(i.name)}${i.qty!==1?' ×'+i.qty:''}${i.promo?' <small style="color:#c2410c">🏷️ '+esc(promoTxt(i.promo))+'</small>':''}</span><b>${fmt(i.total!=null?i.total:i.price*i.qty)}</b></div>`).join('')}
+        ${p.saved>0.005?`<div><span style="color:#c2410c">Ahorro por promos</span><b style="color:#c2410c">${fmt(p.saved)}</b></div>`:''}
         <button class="btn danger" style="margin-top:10px;width:100%" onclick="delPurchase(${p.id})">Borrar esta compra</button>
       </div>
     </div>`).join('') : '<div class="card"><div class="empty"><div>🧾</div>Todavía no terminaste ninguna compra</div></div>';

@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#0f766e">
+<title>Super Compras</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root{
+    --bg:#f1f5f4; --card:#fff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0;
+    --brand:#0f766e; --brand2:#14b8a6; --up:#dc2626; --down:#16a34a; --warn:#d97706;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:84px}
+  header{position:sticky;top:0;z-index:20;background:linear-gradient(135deg,var(--brand),#115e59);color:#fff;padding:14px 16px 12px;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+  .hrow{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+  .lbl{font-size:12px;opacity:.85;text-transform:uppercase;letter-spacing:.5px}
+  .total{font-size:32px;font-weight:800;line-height:1.1}
+  .sub{font-size:13px;opacity:.9;margin-top:2px}
+  .budgetbar{height:6px;background:rgba(255,255,255,.25);border-radius:4px;margin-top:8px;overflow:hidden;display:none}
+  .budgetbar>div{height:100%;background:#fff;width:0;transition:width .3s}
+  .budgetbar.over>div{background:#fca5a5}
+  main{padding:12px;max-width:640px;margin:0 auto}
+  .tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid var(--line);z-index:20}
+  .tabs button{flex:1;border:0;background:none;padding:10px 4px 12px;font-size:12px;color:var(--muted);font-weight:600}
+  .tabs button span{display:block;font-size:20px;margin-bottom:2px}
+  .tabs button.on{color:var(--brand)}
+  .view{display:none}.view.on{display:block}
+  .card{background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+  .btn{border:0;border-radius:12px;padding:12px 14px;font-size:15px;font-weight:700;cursor:pointer}
+  .btn.pri{background:var(--brand);color:#fff}
+  .btn.sec{background:#e6f4f2;color:var(--brand)}
+  .btn.ghost{background:#f1f5f9;color:var(--ink)}
+  .btn.danger{background:#fee2e2;color:var(--up)}
+  .btn.big{width:100%;padding:16px;font-size:18px}
+  .row{display:flex;gap:8px;align-items:center}
+  .row>*{flex:1}
+  input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:16px;background:#fff;color:var(--ink)}
+  label.f{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px;font-weight:600}
+  .item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+  .item:last-child{border-bottom:0}
+  .item .nm{font-weight:700;font-size:15px}
+  .item .meta{font-size:12px;color:var(--muted);margin-top:2px}
+  .item .amt{text-align:right;font-weight:800;white-space:nowrap}
+  .grow{flex:1;min-width:0}
+  .badge{display:inline-block;font-size:11px;font-weight:800;padding:2px 7px;border-radius:20px;margin-top:4px}
+  .b-up{background:#fee2e2;color:var(--up)}
+  .b-down{background:#dcfce7;color:var(--down)}
+  .b-eq{background:#f1f5f9;color:var(--muted)}
+  .b-new{background:#e0f2fe;color:#0369a1}
+  .qty{display:flex;align-items:center;gap:6px;margin-top:6px}
+  .qty button{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:#fff;font-size:18px;font-weight:700}
+  .qty b{min-width:22px;text-align:center}
+  .empty{text-align:center;color:var(--muted);padding:28px 10px}
+  .empty div{font-size:42px}
+  h3{margin:4px 0 8px;font-size:15px}
+  .muted{color:var(--muted);font-size:13px}
+  /* Modal */
+  .ov{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:50;display:none;align-items:flex-end;justify-content:center}
+  .ov.on{display:flex}
+  .sheet{background:#fff;width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:16px;max-height:92vh;overflow:auto;animation:up .2s ease}
+  @keyframes up{from{transform:translateY(40px);opacity:.5}to{transform:none;opacity:1}}
+  .sheet h2{margin:0 0 4px;font-size:18px}
+  .code{font-family:ui-monospace,monospace;font-size:13px;color:var(--muted)}
+  .cmp{margin-top:12px;padding:10px;border-radius:10px;background:#f8fafc;font-size:14px}
+  .cmp.up{background:#fef2f2;color:var(--up)}
+  .cmp.down{background:#f0fdf4;color:var(--down)}
+  #reader{width:100%;border-radius:12px;overflow:hidden;background:#000;min-height:220px}
+  .scanhint{text-align:center;color:var(--muted);font-size:13px;margin:8px 0}
+  .hist{font-size:13px}
+  .hist div{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line)}
+  .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:60;opacity:0;transition:opacity .25s;pointer-events:none}
+  .toast.on{opacity:1}
+  .pill{display:inline-block;background:#f1f5f9;border-radius:20px;padding:4px 10px;font-size:12px;margin:2px 4px 2px 0}
+  .stat{display:flex;gap:8px}
+  .stat>div{flex:1;background:#f8fafc;border-radius:10px;padding:8px;text-align:center}
+  .stat b{display:block;font-size:17px}
+  .stat small{color:var(--muted);font-size:11px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hrow">
+    <div>
+      <div class="lbl">Total del carrito</div>
+      <div class="total" id="hTotal">$ 0</div>
+      <div class="sub" id="hSub">0 productos</div>
+    </div>
+    <div style="text-align:right">
+      <div class="lbl" id="hBudgetLbl"></div>
+      <div class="sub" id="hBudget" style="font-weight:700;font-size:15px"></div>
+    </div>
+  </div>
+  <div class="budgetbar" id="bbar"><div></div></div>
+</header>
+
+<main>
+  <!-- COMPRA ACTUAL -->
+  <section class="view on" id="v-compra">
+    <button class="btn pri big" onclick="openScanner()">📷 Escanear producto</button>
+    <div class="row" style="margin:10px 0">
+      <button class="btn ghost" onclick="manualCode()">⌨️ Cargar código</button>
+      <button class="btn ghost" onclick="openSettings()">⚙️ Súper / presupuesto</button>
+    </div>
+    <div class="card">
+      <h3 id="cartTitle">Carrito</h3>
+      <div id="cartList"></div>
+    </div>
+    <div id="cartSummary"></div>
+    <div class="row" id="cartActions" style="display:none">
+      <button class="btn danger" onclick="clearCart()">Vaciar</button>
+      <button class="btn pri" style="flex:2" onclick="finishPurchase()">✅ Terminar compra</button>
+    </div>
+  </section>
+
+  <!-- PRODUCTOS -->
+  <section class="view" id="v-prod">
+    <input id="prodSearch" placeholder="🔎 Buscar producto o código" oninput="renderProducts()">
+    <div class="row" style="margin:8px 0">
+      <select id="prodSort" onchange="renderProducts()">
+        <option value="up">Más aumentaron</option>
+        <option value="name">Nombre A-Z</option>
+        <option value="recent">Últimos comprados</option>
+      </select>
+    </div>
+    <div class="card"><div id="prodList"></div></div>
+  </section>
+
+  <!-- HISTORIAL -->
+  <section class="view" id="v-hist">
+    <div id="histStats"></div>
+    <div id="histList"></div>
+    <div class="card">
+      <h3>Copia de seguridad</h3>
+      <p class="muted" style="margin-top:0">Los datos quedan guardados en este teléfono y navegador. Exportá un respaldo de vez en cuando por si se borran.</p>
+      <div class="row">
+        <button class="btn sec" onclick="exportData()">⬇️ Exportar</button>
+        <button class="btn ghost" onclick="document.getElementById('imp').click()">⬆️ Importar</button>
+      </div>
+      <input type="file" id="imp" accept=".json,application/json" style="display:none" onchange="importData(event)">
+    </div>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button class="on" data-v="compra" onclick="tab('compra')"><span>🛒</span>Compra</button>
+  <button data-v="prod" onclick="tab('prod')"><span>🏷️</span>Productos</button>
+  <button data-v="hist" onclick="tab('hist')"><span>🧾</span>Historial</button>
+</nav>
+
+<!-- Modal escáner -->
+<div class="ov" id="ovScan">
+  <div class="sheet">
+    <div class="row" style="margin-bottom:10px">
+      <h2 style="flex:3">Escaneá el código</h2>
+      <button class="btn ghost" style="flex:0" onclick="closeScanner()">✕</button>
+    </div>
+    <div id="reader"></div>
+    <div class="scanhint">Apuntá al código de barras del producto o de la etiqueta de la góndola</div>
+    <button class="btn ghost big" onclick="closeScanner();manualCode()">⌨️ Escribir el código a mano</button>
+  </div>
+</div>
+
+<!-- Modal producto -->
+<div class="ov" id="ovItem">
+  <div class="sheet">
+    <h2 id="iTitle">Producto</h2>
+    <div class="code" id="iCode"></div>
+    <div id="iWeighed" class="cmp" style="display:none;background:#fffbeb;color:var(--warn)"></div>
+    <label class="f">Nombre del producto</label>
+    <input id="iName" placeholder="Ej: Leche La Serenísima 1L" autocomplete="off">
+    <div class="row">
+      <div>
+        <label class="f">Precio unitario ($)</label>
+        <input id="iPrice" inputmode="decimal" placeholder="0" oninput="updateCmp()">
+      </div>
+      <div style="flex:.6">
+        <label class="f">Cantidad</label>
+        <input id="iQty" inputmode="decimal" value="1" oninput="updateCmp()">
+      </div>
+    </div>
+    <div id="iCmp" class="cmp"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn ghost" onclick="closeItem()">Cancelar</button>
+      <button class="btn sec" onclick="saveItem(true)" id="btnAgain">Guardar y escanear otro</button>
+    </div>
+    <button class="btn pri big" style="margin-top:8px" onclick="saveItem(false)" id="btnAdd">Agregar al carrito</button>
+    <button class="btn danger big" style="margin-top:8px;display:none" onclick="removeFromModal()" id="btnDel">🗑️ Sacar del carrito</button>
+  </div>
+</div>
+
+<!-- Modal ajustes -->
+<div class="ov" id="ovSet">
+  <div class="sheet">
+    <h2>Datos de esta compra</h2>
+    <label class="f">Supermercado</label>
+    <input id="sStore" list="storeList" placeholder="Ej: Carrefour, Disco, Jumbo...">
+    <datalist id="storeList"></datalist>
+    <label class="f">Presupuesto (opcional)</label>
+    <input id="sBudget" inputmode="decimal" placeholder="Ej: 80000">
+    <div class="row" style="margin-top:14px">
+      <button class="btn ghost" onclick="closeOv('ovSet')">Cancelar</button>
+      <button class="btn pri" onclick="saveSettings()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal detalle producto -->
+<div class="ov" id="ovProd">
+  <div class="sheet" id="prodDetail"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ========= Datos ========= */
+const KEY = 'superCompras_v1';
+let db = load();
+function load(){
+  try{ const d = JSON.parse(localStorage.getItem(KEY)); if(d && d.products) return d; }catch(e){}
+  return { products:{}, purchases:[], cart:{ items:[], store:'', budget:0 } };
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){ toast('⚠️ No se pudo guardar'); } }
+
+/* ========= Utilidades ========= */
+const fmt = n => '$ ' + (Math.round(n*100)/100).toLocaleString('es-AR',{minimumFractionDigits:0,maximumFractionDigits:2});
+const pctTxt = p => (p>0?'+':'') + p.toLocaleString('es-AR',{maximumFractionDigits:1}) + '%';
+function parseNum(s){
+  s = String(s||'').trim().replace(/\$|\s/g,'');
+  if(!s) return 0;
+  if(s.includes(',')) s = s.replace(/\./g,'').replace(',', '.');
+  else if(/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g,'');
+  const n = parseFloat(s); return isNaN(n)?0:n;
+}
+const esc = s => String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fdate = iso => new Date(iso).toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit',year:'2-digit'});
+function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('on'),1800); }
+function beep(){
+  try{ const a=new (window.AudioContext||window.webkitAudioContext)(); const o=a.createOscillator(), g=a.createGain();
+    o.frequency.value=1200; g.gain.value=.15; o.connect(g); g.connect(a.destination); o.start(); setTimeout(()=>{o.stop();a.close()},120);}catch(e){}
+  if(navigator.vibrate) navigator.vibrate(80);
+}
+function openOv(id){ document.getElementById(id).classList.add('on'); }
+function closeOv(id){ document.getElementById(id).classList.remove('on'); }
+
+/* Productos pesables (EAN-13 que empieza con 2): el código lleva el importe/peso.
+   Se usa el inicio como identificador del producto y se sugiere el importe. */
+function analyzeCode(code){
+  code = code.trim();
+  if(/^2\d{12}$/.test(code)){
+    return { key: code.slice(0,7), weighed:true, suggested: parseInt(code.slice(7,12),10) };
+  }
+  return { key: code, weighed:false };
+}
+
+/* Último precio de compras anteriores */
+function lastPrice(key){
+  const p = db.products[key];
+  if(!p || !p.history || !p.history.length) return null;
+  return p.history[p.history.length-1];
+}
+function compare(key, price){
+  const lp = lastPrice(key);
+  if(!lp || !price) return null;
+  const pct = (price - lp.p) / lp.p * 100;
+  return { prev: lp.p, date: lp.d, store: lp.s, pct };
+}
+function badge(c){
+  if(!c) return '<span class="badge b-new">NUEVO</span>';
+  if(Math.abs(c.pct) < 0.05) return '<span class="badge b-eq">= mismo precio</span>';
+  return c.pct>0 ? `<span class="badge b-up">▲ ${pctTxt(c.pct)}</span>` : `<span class="badge b-down">▼ ${pctTxt(c.pct)}</span>`;
+}
+
+/* ========= Escáner ========= */
+let scanner = null, scanning = false;
+async function openScanner(){
+  openOv('ovScan');
+  if(typeof Html5Qrcode === 'undefined'){ toast('No cargó el lector. ¿Tenés internet?'); return; }
+  try{
+    if(!scanner){
+      const F = Html5QrcodeSupportedFormats;
+      scanner = new Html5Qrcode('reader', {
+        formatsToSupport:[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128,F.CODE_39,F.ITF,F.QR_CODE],
+        experimentalFeatures:{ useBarCodeDetectorIfSupported:true }, verbose:false
+      });
+    }
+    await scanner.start({ facingMode:'environment' },
+      { fps:12, qrbox:(w,h)=>({width:Math.min(w*0.85,320), height:Math.min(h*0.45,150)}), aspectRatio:1.4 },
+      onScan, ()=>{});
+    scanning = true;
+  }catch(e){
+    toast('No se pudo abrir la cámara');
+    console.error(e);
+  }
+}
+async function stopScanner(){
+  if(scanner && scanning){ try{ await scanner.stop(); }catch(e){} scanning=false; }
+}
+async function closeScanner(){ await stopScanner(); closeOv('ovScan'); }
+let lastScan = {c:'',t:0};
+async function onScan(text){
+  const now = Date.now();
+  if(text===lastScan.c && now-lastScan.t<2500) return;
+  lastScan = {c:text,t:now};
+  beep();
+  await closeScanner();
+  openItem(text);
+}
+function manualCode(){
+  const c = prompt('Código de barras:');
+  if(c && c.trim()) openItem(c.trim());
+}
+
+/* ========= Modal producto ========= */
+let cur = null; // {code,key,weighed,editIndex}
+function openItem(code, editIndex){
+  const a = analyzeCode(code);
+  const prod = db.products[a.key];
+  const inCartIdx = editIndex!=null ? editIndex : db.cart.items.findIndex(i=>i.key===a.key && !a.weighed);
+  const inCart = inCartIdx>=0 ? db.cart.items[inCartIdx] : null;
+  cur = { code, key:a.key, weighed:a.weighed, editIndex: inCartIdx>=0 ? inCartIdx : null };
+
+  document.getElementById('iTitle').textContent = inCart ? 'Ya está en el carrito' : (prod ? 'Producto conocido' : 'Producto nuevo');
+  document.getElementById('iCode').textContent = 'Código: ' + code;
+  document.getElementById('iName').value = inCart ? inCart.name : (prod ? prod.name : '');
+  const lp = lastPrice(a.key);
+  let price = inCart ? inCart.price : (lp ? lp.p : '');
+  const w = document.getElementById('iWeighed');
+  if(a.weighed && !inCart){
+    price = a.suggested || price;
+    w.style.display='block';
+    w.innerHTML = '⚖️ Producto pesable: el precio sugerido sale de la etiqueta. Verificá que coincida con lo que dice el ticket.';
+  } else w.style.display='none';
+  document.getElementById('iPrice').value = price!=='' ? String(price).replace('.',',') : '';
+  document.getElementById('iQty').value = inCart && editIndex==null ? (inCart.qty+1) : (inCart ? inCart.qty : 1);
+  document.getElementById('btnDel').style.display = inCart ? 'block' : 'none';
+  document.getElementById('btnAdd').textContent = inCart ? 'Guardar cambios' : 'Agregar al carrito';
+  updateCmp();
+  openOv('ovItem');
+  setTimeout(()=>{ const el = document.getElementById(prod||inCart ? 'iPrice':'iName'); el.focus(); el.select && el.select(); },250);
+}
+function updateCmp(){
+  if(!cur) return;
+  const price = parseNum(document.getElementById('iPrice').value);
+  const qty = parseNum(document.getElementById('iQty').value) || 1;
+  const c = compare(cur.key, price);
+  const box = document.getElementById('iCmp');
+  let html = `Subtotal: <b>${fmt(price*qty)}</b>`;
+  box.className='cmp';
+  if(c){
+    const where = c.store ? ' en ' + esc(c.store) : '';
+    if(Math.abs(c.pct)<0.05) html += `<br>= Mismo precio que la última vez (${fdate(c.date)}${where})`;
+    else{
+      box.className = 'cmp ' + (c.pct>0?'up':'down');
+      html += `<br>${c.pct>0?'▲ Subió':'▼ Bajó'} <b>${pctTxt(c.pct)}</b> — antes ${fmt(c.prev)} (${fdate(c.date)}${where})`;
+    }
+  } else if(lastPrice(cur.key)==null) html += '<br>Primera vez que lo comprás';
+  box.innerHTML = html;
+}
+function saveItem(again){
+  const name = document.getElementById('iName').value.trim() || 'Producto ' + cur.code.slice(-4);
+  const price = parseNum(document.getElementById('iPrice').value);
+  const qty = parseNum(document.getElementById('iQty').value) || 1;
+  if(!price){ toast('Poné el precio'); document.getElementById('iPrice').focus(); return; }
+  const item = { code:cur.code, key:cur.key, name, price, qty, weighed:cur.weighed };
+  if(cur.editIndex!=null) db.cart.items[cur.editIndex] = item;
+  else db.cart.items.unshift(item);
+  // Recordar el nombre aunque todavía no se termine la compra
+  if(!db.products[cur.key]) db.products[cur.key] = { name, code:cur.code, history:[] };
+  else db.products[cur.key].name = name;
+  save(); render(); closeItem();
+  toast('✔ ' + name);
+  if(again) setTimeout(openScanner, 300);
+}
+function closeItem(){ closeOv('ovItem'); cur=null; }
+
+/* ========= Carrito ========= */
+function cartTotal(){ return db.cart.items.reduce((s,i)=>s+i.price*i.qty,0); }
+function changeQty(i,d){
+  const it = db.cart.items[i]; it.qty = Math.round((it.qty + d)*1000)/1000;
+  if(it.qty<=0){ if(!confirm('¿Sacar "'+it.name+'" del carrito?')){ it.qty=1; } else db.cart.items.splice(i,1); }
+  save(); render();
+}
+function removeItem(i){
+  const it = db.cart.items[i]; if(!it) return;
+  if(!confirm('¿Sacar "'+it.name+'" del carrito?')) return;
+  db.cart.items.splice(i,1); save(); render(); toast('Quitado: '+it.name);
+}
+function removeFromModal(){
+  if(cur && cur.editIndex!=null){ const i=cur.editIndex; closeItem(); removeItem(i); }
+}
+function clearCart(){ if(confirm('¿Vaciar el carrito sin guardar la compra?')){ db.cart.items=[]; save(); render(); } }
+function finishPurchase(){
+  if(!db.cart.items.length) return;
+  const total = cartTotal();
+  if(!confirm('¿Terminar la compra por ' + fmt(total) + '?\nSe guardan los precios para comparar la próxima vez.')) return;
+  const date = new Date().toISOString();
+  const store = db.cart.store || '';
+  db.cart.items.forEach(it=>{
+    const p = db.products[it.key] || (db.products[it.key] = { name:it.name, code:it.code, history:[] });
+    p.name = it.name;
+    // Si el mismo producto aparece dos veces en la compra, guarda un solo precio
+    const last = p.history[p.history.length-1];
+    if(last && last.d===date) last.p = it.price;
+    else p.history.push({ d:date, p:it.price, s:store });
+  });
+  db.purchases.unshift({ id:Date.now(), date, store, total, items: db.cart.items.map(i=>({key:i.key,name:i.name,price:i.price,qty:i.qty})) });
+  db.cart.items = [];
+  save(); render(); toast('🧾 Compra guardada');
+}
+
+/* ========= Ajustes ========= */
+function openSettings(){
+  document.getElementById('sStore').value = db.cart.store || '';
+  document.getElementById('sBudget').value = db.cart.budget || '';
+  const stores = [...new Set(db.purchases.map(p=>p.store).filter(Boolean))];
+  document.getElementById('storeList').innerHTML = stores.map(s=>`<option value="${esc(s)}">`).join('');
+  openOv('ovSet');
+}
+function saveSettings(){
+  db.cart.store = document.getElementById('sStore').value.trim();
+  db.cart.budget = parseNum(document.getElementById('sBudget').value);
+  save(); render(); closeOv('ovSet');
+}
+
+/* ========= Render ========= */
+function render(){
+  const total = cartTotal(), n = db.cart.items.reduce((s,i)=>s+(i.weighed?1:i.qty),0);
+  document.getElementById('hTotal').textContent = fmt(total);
+  document.getElementById('hSub').textContent = `${Math.round(n*100)/100} producto${n===1?'':'s'}` + (db.cart.store?' · '+db.cart.store:'');
+  const b = db.cart.budget, bar = document.getElementById('bbar');
+  if(b>0){
+    const rest = b-total;
+    document.getElementById('hBudgetLbl').textContent = rest>=0 ? 'Te quedan' : 'Te pasaste';
+    document.getElementById('hBudget').textContent = fmt(Math.abs(rest));
+    bar.style.display='block'; bar.classList.toggle('over', rest<0);
+    bar.firstElementChild.style.width = Math.min(100,total/b*100)+'%';
+  } else { document.getElementById('hBudgetLbl').textContent=''; document.getElementById('hBudget').textContent=''; bar.style.display='none'; }
+
+  const list = document.getElementById('cartList');
+  document.getElementById('cartTitle').textContent = 'Carrito' + (db.cart.items.length ? ` (${db.cart.items.length})` : '');
+  if(!db.cart.items.length){
+    list.innerHTML = '<div class="empty"><div>🛒</div>Escaneá el primer producto para empezar</div>';
+    document.getElementById('cartActions').style.display='none';
+    document.getElementById('cartSummary').innerHTML='';
+  } else {
+    let up=0, down=0, extra=0;
+    list.innerHTML = db.cart.items.map((it,i)=>{
+      const c = it.weighed ? null : compare(it.key, it.price);
+      if(c){ if(c.pct>0.05){up++; extra += (it.price-c.prev)*it.qty;} else if(c.pct<-0.05){down++; extra += (it.price-c.prev)*it.qty;} }
+      return `<div class="item">
+        <div class="grow" onclick="openItem('${esc(it.code)}',${i})">
+          <div class="nm">${esc(it.name)}</div>
+          <div class="meta">${fmt(it.price)} ${it.qty!==1?'× '+it.qty:''}${c?` · antes ${fmt(c.prev)}`:''}</div>
+          ${it.weighed?'<span class="badge b-eq">⚖️ pesable</span>':badge(c)}
+          <div class="qty" onclick="event.stopPropagation()">
+            <button onclick="changeQty(${i},-1)">−</button><b>${it.qty}</b><button onclick="changeQty(${i},1)">+</button>
+            <button onclick="removeItem(${i})" style="margin-left:auto;width:auto;padding:0 10px;color:var(--up);border-color:#fecaca;font-size:14px">🗑️ Quitar</button>
+          </div>
+        </div>
+        <div class="amt">${fmt(it.price*it.qty)}</div>
+      </div>`;
+    }).join('');
+    document.getElementById('cartActions').style.display='flex';
+    document.getElementById('cartSummary').innerHTML = (up||down) ? `<div class="card"><div class="stat">
+      <div><b style="color:var(--up)">${up}</b><small>subieron</small></div>
+      <div><b style="color:var(--down)">${down}</b><small>bajaron</small></div>
+      <div><b style="color:${extra>0?'var(--up)':'var(--down)'}">${extra>0?'+':''}${fmt(extra)}</b><small>vs. precios anteriores</small></div>
+    </div></div>` : '';
+  }
+  renderProducts(); renderHistory();
+}
+
+function prodChange(p){
+  const h = p.history||[]; if(h.length<2) return null;
+  const a=h[h.length-2].p, b=h[h.length-1].p; return (b-a)/a*100;
+}
+function renderProducts(){
+  const q = (document.getElementById('prodSearch').value||'').toLowerCase();
+  const sort = document.getElementById('prodSort').value;
+  let arr = Object.entries(db.products).filter(([k,p])=>p.history && p.history.length)
+    .filter(([k,p])=>!q || p.name.toLowerCase().includes(q) || k.includes(q));
+  if(sort==='name') arr.sort((a,b)=>a[1].name.localeCompare(b[1].name));
+  else if(sort==='recent') arr.sort((a,b)=>b[1].history.at(-1).d.localeCompare(a[1].history.at(-1).d));
+  else arr.sort((a,b)=>(prodChange(b[1])??-1e9)-(prodChange(a[1])??-1e9));
+  const el = document.getElementById('prodList');
+  if(!arr.length){ el.innerHTML='<div class="empty"><div>🏷️</div>Cuando termines una compra, acá vas a ver los precios de cada producto y cuánto subieron</div>'; return; }
+  el.innerHTML = arr.map(([k,p])=>{
+    const ch = prodChange(p), last = p.history.at(-1);
+    const b = ch==null ? '<span class="badge b-new">1 compra</span>' :
+      Math.abs(ch)<0.05 ? '<span class="badge b-eq">= sin cambio</span>' :
+      ch>0 ? `<span class="badge b-up">▲ ${pctTxt(ch)}</span>` : `<span class="badge b-down">▼ ${pctTxt(ch)}</span>`;
+    return `<div class="item" onclick="showProduct('${esc(k)}')">
+      <div class="grow"><div class="nm">${esc(p.name)}</div>
+      <div class="meta">Últ. ${fdate(last.d)} · ${p.history.length} compra${p.history.length>1?'s':''}</div>${b}</div>
+      <div class="amt">${fmt(last.p)}</div></div>`;
+  }).join('');
+}
+function showProduct(k){
+  const p = db.products[k]; const h = p.history;
+  const first = h[0].p, last = h.at(-1).p, tot = (last-first)/first*100;
+  const rows = h.slice().reverse().map((x,i,arr)=>{
+    const prev = arr[i+1]; const ch = prev ? (x.p-prev.p)/prev.p*100 : null;
+    const col = ch==null||Math.abs(ch)<0.05 ? 'var(--muted)' : ch>0 ? 'var(--up)' : 'var(--down)';
+    return `<div><span>${fdate(x.d)}${x.s?' · '+esc(x.s):''}</span><span><b>${fmt(x.p)}</b> <small style="color:${col}">${ch==null?'':pctTxt(ch)}</small></span></div>`;
+  }).join('');
+  document.getElementById('prodDetail').innerHTML = `
+    <h2>${esc(p.name)}</h2><div class="code">Código: ${esc(p.code||k)}</div>
+    ${h.length>1?`<div class="stat" style="margin:12px 0">
+      <div><b>${fmt(first)}</b><small>primer precio</small></div>
+      <div><b>${fmt(last)}</b><small>último</small></div>
+      <div><b style="color:${tot>0?'var(--up)':'var(--down)'}">${pctTxt(tot)}</b><small>desde el inicio</small></div></div>`:''}
+    <h3>Historial de precios</h3><div class="hist">${rows}</div>
+    <label class="f">Cambiar nombre</label>
+    <input id="pdName" value="${esc(p.name)}">
+    <div class="row" style="margin-top:12px">
+      <button class="btn danger" onclick="delProduct('${esc(k)}')">Borrar</button>
+      <button class="btn ghost" onclick="closeOv('ovProd')">Cerrar</button>
+      <button class="btn pri" onclick="renameProduct('${esc(k)}')">Guardar</button>
+    </div>`;
+  openOv('ovProd');
+}
+function renameProduct(k){ const n=document.getElementById('pdName').value.trim(); if(n){ db.products[k].name=n; save(); render(); } closeOv('ovProd'); }
+function delProduct(k){ if(confirm('¿Borrar este producto y su historial de precios?')){ delete db.products[k]; save(); render(); closeOv('ovProd'); } }
+
+function renderHistory(){
+  const P = db.purchases;
+  const st = document.getElementById('histStats');
+  if(P.length){
+    const now = new Date(), m = P.filter(p=>{const d=new Date(p.date);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();});
+    st.innerHTML = `<div class="card"><div class="stat">
+      <div><b>${P.length}</b><small>compras</small></div>
+      <div><b>${fmt(m.reduce((s,p)=>s+p.total,0))}</b><small>este mes</small></div>
+      <div><b>${fmt(P.reduce((s,p)=>s+p.total,0)/P.length)}</b><small>promedio</small></div></div></div>`;
+  } else st.innerHTML='';
+  document.getElementById('histList').innerHTML = P.length ? P.map(p=>`
+    <div class="card">
+      <div class="item" style="padding:0;border:0" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
+        <div class="grow"><div class="nm">${fdate(p.date)}${p.store?' · '+esc(p.store):''}</div>
+        <div class="meta">${p.items.length} producto${p.items.length>1?'s':''} · tocá para ver</div></div>
+        <div class="amt">${fmt(p.total)}</div>
+      </div>
+      <div style="display:none;margin-top:8px" class="hist">
+        ${p.items.map(i=>`<div><span>${esc(i.name)}${i.qty!==1?' ×'+i.qty:''}</span><b>${fmt(i.price*i.qty)}</b></div>`).join('')}
+        <button class="btn danger" style="margin-top:10px;width:100%" onclick="delPurchase(${p.id})">Borrar esta compra</button>
+      </div>
+    </div>`).join('') : '<div class="card"><div class="empty"><div>🧾</div>Todavía no terminaste ninguna compra</div></div>';
+}
+function delPurchase(id){
+  if(!confirm('¿Borrar esta compra del historial? (los precios de los productos se mantienen)')) return;
+  db.purchases = db.purchases.filter(p=>p.id!==id); save(); render();
+}
+
+/* ========= Respaldo ========= */
+function exportData(){
+  const blob = new Blob([JSON.stringify(db,null,1)],{type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'super-compras-respaldo-' + new Date().toISOString().slice(0,10) + '.json'; a.click();
+}
+function importData(e){
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = ()=>{ try{ const d = JSON.parse(r.result); if(!d.products) throw 0;
+      if(confirm('¿Reemplazar los datos actuales por los del respaldo?')){ db=d; db.cart=db.cart||{items:[],store:'',budget:0}; save(); render(); toast('Respaldo cargado'); } }
+    catch(x){ toast('Archivo no válido'); } e.target.value=''; };
+  r.readAsText(f);
+}
+
+/* ========= Tabs ========= */
+function tab(v){
+  document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on', x.id==='v-'+v));
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on', x.dataset.v===v));
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{ if(e.target===o){ if(o.id==='ovScan') closeScanner(); else closeOv(o.id);} }));
+document.getElementById('iName').addEventListener('keydown',e=>{ if(e.key==='Enter') document.getElementById('iPrice').focus(); });
+document.getElementById('iPrice').addEventListener('keydown',e=>{ if(e.key==='Enter') saveItem(false); });
+
+render();
+</script>
+</body>
+</html>
